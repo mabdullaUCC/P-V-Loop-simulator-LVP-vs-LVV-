@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pressure–volume loop simulator</title>
+<meta name="claude:search" content="Interactive cardiac physiology simulator of the left ventricle on one screen, with a conditions page. Blood particles stream through a beating heart while pressure and volume traces and the pressure–volume (PV) loop move together. People pick a condition such as heart failure, blood loss, aortic stenosis or aortic regurgitation, then adjust sliders; a wall stress view adds a force–velocity curve; labels can be switched off. White and lilac page with purple, red, orange and green phases. Also called a Wiggers diagram or cardiac cycle simulator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17111f);--ink:light-dark(#21152b,#f3edf8);--dim:light-dark(#645670,#b9abc6);--plot:light-dark(#ebe5f5,#251c33);--grid:light-dark(#fff,#3a2d4d);--line:light-dark(#cfc4de,#4a3b5f);
+--f:light-dark(#8f1a7d,#dc78cf);--c:light-dark(#dc1f45,#ff6680);--e:light-dark(#c96f12,#f2a144);--r:light-dark(#3f8f2a,#7fd069);--tag:#ffcf33}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Red Hat Text',system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:'Red Hat Display',system-ui,sans-serif;font-weight:700;line-height:1.1;margin:0}
+h1{font-size:clamp(26px,3.4vw,36px)}h2{font-size:19px}p{margin:0}
+button,select{font:inherit;color:inherit;background:var(--bg);border:1.5px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--ink)}button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--f);outline-offset:2px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--f);cursor:pointer}
+svg{display:block;width:100%}svg text{fill:var(--ink);font-size:13px}
+.h{paint-order:stroke;stroke:var(--plot);stroke-width:4px;stroke-linejoin:round}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+html,body{height:100%}
+body{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto auto auto;gap:10px;max-width:1500px;margin:auto;padding:12px max(12px,1.6vw);min-height:600px;line-height:1.3}
+button,select{font-size:15px}h1{font-size:clamp(19px,2.2vw,28px)}
+.nolab .lb{display:none}
+#lp,#tr{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}#lp.drag,#tr.drag{cursor:grabbing;outline:none}
+</style></head><body>
+<style>
+header{display:flex;gap:10px;align-items:center;justify-content:space-between}
+#stage{display:grid;gap:10px 16px;grid-template-columns:minmax(0,.62fr) minmax(0,1fr) minmax(0,1.35fr);grid-template-rows:minmax(0,1fr)}
+#stage section{position:relative}#stage svg{position:absolute;inset:0;height:100%}
+#heart{background:var(--plot);border-radius:8px}
+#now{position:absolute;left:10px;right:10px;bottom:8px;display:flex;flex-direction:column;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+#stage #heart svg{height:calc(100% - 48px)}
+#bar{display:flex;gap:8px;align-items:center}
+#play{width:84px;flex:none;font-weight:700;background:var(--ink);color:var(--bg)}#scr{flex:1 1 140px}#spd{padding:0 8px}
+#ph{display:flex;gap:6px;flex:3 1 0}
+#ph button{flex:1 1 0;border-width:0 0 5px;border-radius:6px 6px 0 0;background:var(--plot);line-height:1.1;padding:3px 6px;font-size:14px}
+#ph button.on{color:var(--bg);background:var(--k)}
+#sl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0 18px}
+#sl label{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:6px;font-size:14px;font-weight:700}
+#sl output{font-weight:400;font-variant-numeric:tabular-nums}#sl input{height:32px}
+#tb{display:grid;grid-template-columns:repeat(7,auto);gap:0 16px;border-block:1px solid var(--line);padding-block:6px;margin:0}
+#tb dt{font-size:13px;color:var(--dim)}#tb dd{margin:0;font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}#tb small{font-size:13px;font-weight:400}#tb i{font-style:normal;font-size:13px;font-weight:400;color:var(--dim)}
+#foot{display:flex;gap:16px;align-items:center;justify-content:space-between}#say{font-size:15px;min-height:2.6em;display:flex;align-items:center;flex:1}#say b{color:var(--c)}
+#tools{display:flex;gap:6px;flex:none}
+dialog{max-width:620px;border:0;border-radius:12px;background:var(--bg);color:var(--ink);padding:24px;line-height:1.5}dialog::backdrop{background:#0008}dialog p{margin:12px 0}dialog a{color:var(--f)}#who{background:var(--plot);border-radius:8px;padding:12px 14px}#who b{display:block;font-size:19px}dialog{max-height:92%;overflow:auto}
+#ws{visibility:hidden}#t.w #ws{visibility:visible}#t.w #tr{visibility:hidden}
+@media(max-width:959px){#now span+span{display:none}#stage #heart svg{height:calc(100% - 28px)}
+#stage{grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}#l{grid-column:2;grid-row:1/3}
+#bar{flex-wrap:wrap}#ph{flex:1 1 100%}#tb{gap:0 10px}#sl{gap:0 12px}#sl label{display:block}#sl output{display:block}#tb dd{font-size:16px;white-space:nowrap}#tb i{display:block}#foot{flex-wrap:wrap;gap:6px}#say{flex:1 1 100%;min-height:2.6em}}
+@media(max-width:599px){body{gap:6px;min-height:620px;padding:8px 12px}#ph,#say{display:none}h1{font-size:17px}
+#stage{grid-template-rows:minmax(0,2fr) minmax(0,3fr);grid-template-columns:repeat(2,minmax(0,1fr))}#l{grid-column:1/3;grid-row:2}
+#sl{grid-template-columns:repeat(2,minmax(0,1fr))}#sl label{display:flex;font-size:13px}#sl output{display:inline}#sl label[for=hr]{grid-column:1/3}
+#tb{grid-template-columns:repeat(4,auto)}#tb div:nth-child(n+5),#tb i{display:none}#tb dd{font-size:15px}#tools{width:100%}#tools button{flex:1 1 auto;padding:0 4px;font-size:13px}#tb small{display:none}}
+</style>
+<header><h1>Pressure–volume loop simulator</h1><nav><span id="cn"></span><button id="nrm">Reset</button><button id="go" aria-expanded="false">Conditions</button></nav></header>
+<style>
+nav{display:flex;gap:8px;align-items:center}#cn{font-weight:700;font-size:15px;text-align:right}#go{background:var(--f);color:var(--bg);border-color:var(--f);font-weight:700}
+#cp{display:none}.cv body>:not(header):not(#cp):not(dialog){display:none}.cv #cp{display:grid;grid-row:2/-1;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:12px}.cv #nrm{display:none}
+#cp button{display:grid;grid-template-rows:minmax(90px,1fr) auto;gap:8px;text-align:left;padding:10px 12px 12px;background:var(--plot);border:2px solid transparent;border-radius:10px;align-items:start}
+#cp button:hover{border-color:var(--ink)}#cp button[aria-pressed=true]{background:var(--plot);color:var(--ink);border-color:var(--f)}
+#cp svg{height:100%}#cp b{display:block;font:700 19px/1.2 'Red Hat Display',system-ui,sans-serif;margin-bottom:4px}#cp span{display:block;font-size:15px;line-height:1.35}#cp i{display:block;font-style:normal;font-size:14px;color:var(--dim);margin-top:4px}
+@media(max-width:959px){.cv body{height:auto;min-height:100%}.cv #cp{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#cp button{grid-template-columns:104px minmax(0,1fr);grid-template-rows:auto;padding:10px}#cp svg{height:80px}#cp b{font-size:17px}#cp span{font-size:14px;line-height:1.3}#cp i{font-size:13px}}
+@media(max-width:599px){.cv #cp{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}nav{flex:none}#cn{font-size:13px;width:min-content}.cv #cn{display:none}#go{padding:0 10px;font-size:14px;flex:none;white-space:nowrap}#nrm{display:none}header h1{font-size:15px}}
+#sl label[hidden]{display:none}#sl.six{grid-template-columns:repeat(6,minmax(0,1fr))}#sl .vl{color:var(--f)}
+@media(max-width:599px){#sl.six{grid-template-columns:repeat(2,minmax(0,1fr))}#sl.six label{grid-column:auto}}
+</style>
+<section id="cp" aria-label="Conditions"></section>
+<main id="stage">
+<section id="heart"><svg viewBox="0 0 250 250" role="img" aria-label="Blood flowing from the left atrium through the left ventricle to the aorta">
+<path id="wall" fill="light-dark(#b5485c,#8f3448)"/>
+<g fill="light-dark(#d98a97,#6e2c3d)"><path d="M66 95V62C66 38 50 34 0 34V4C74 4 108 24 108 62V95Z"/><path d="M112 95V60C112 26 176 24 196 40H250V76H202C196 90 180 95 156 95Z"/></g>
+<g fill="#b3122e"><path d="M73 97V62C73 34 52 27 0 27V11C70 11 101 28 101 62V97Z"/><path d="M118 97V62C118 36 174 32 192 47H250V69H197C190 84 172 86 150 90V97Z"/><path id="cav"/></g>
+<path id="bk" fill="none" stroke="#7fe3ff" stroke-width="6" stroke-linecap="round"/><path id="bl" fill="none" stroke="#ffc9c0" stroke-width="5" stroke-linecap="round"/>
+<g fill="none" stroke="var(--tag)" stroke-width="5" stroke-linecap="round"><path id="av"/><path id="mv"/></g>
+<g class="lb" id="hl" font-weight="700"><text x="3" y="56">Aorta</text><text x="180" y="22" text-anchor="middle">Left atrium</text><text x="212" y="205" text-anchor="middle">LV</text></g>
+</svg><div id="now"><span id="nm" class="lb"></span><span><span id="np"></span> mmHg, <span id="nv"></span> mL</span></div></section>
+<section id="t" aria-label="Pressure and volume over one beat"><svg id="tr" tabindex="0" aria-label="Drag along the traces, or use the arrow keys, to move through the beat"></svg><svg id="ws" role="img" aria-label="Force–velocity curve and wall stress"></svg></section>
+<section id="l" aria-label="Pressure–volume loop"><svg id="lp" tabindex="0" aria-label="Drag the dot around the loop, or use the arrow keys, to move through the beat"></svg></section>
+</main>
+<section id="bar"><div id="ph"></div><button id="play">Pause</button>
+<input type="range" id="scr" min="0" max="1000" value="0" aria-label="Position in the beat">
+<select id="spd" aria-label="Playback speed"><option value=".1">1/10 speed</option><option value=".25" selected>1/4 speed</option><option value="1">Real time</option></select></section>
+<section id="sl"></section>
+<dl id="tb"></dl>
+<section id="foot"><p id="say" role="status"></p><div id="tools"><button id="labs">Labels</button><button id="lines">Limits</button><button id="wsb">Wall stress</button><button id="keep" title="Make the current loop the dashed comparison">Set as dashed</button><button id="abt">About</button></div></section>
+<dialog id="dlg"><h2>About</h2><p id="who"><b>Dr Mohammed Abdulla</b>Department of Physiology<br>University College Cork, Ireland</p><p>Companion simulation: <a href="https://mabdullaucc.github.io/Afterload-vs-contraction-velocity/">Afterload and shortening velocity</a></p><h2>The model</h2><p>A teaching model, not for clinical use. The normal beat matches the textbook loop: 50 to 120 mL, valve opening at 80 mmHg, peak 130, valve closing at 100. End-systolic volume comes from where ventricular and arterial elastance balance.</p><p>Each dot of blood stands for about 2.5 mL, so the dots left in the ventricle after ejection are the end-systolic volume. Their paths are illustrative.</p><p>Each slider acts alone: there is no baroreflex, so reflex changes are only in the conditions. Stenosis adds a pressure gradient that depends on flow and valve area; regurgitation returns a set share of each beat through the closed valve. The wall stress view treats the ventricle as a sphere with a fixed amount of muscle; its force–velocity curve is illustrative and does not drive the loop. Both valve conditions show a long-standing, compensated heart. All condition values are illustrative, and mitral valve disease is not included.</p><button id="cls">Close</button></dialog>
+<script>
+{
+const $=i=>document.getElementById(i),N={pre:12,aft:100,con:100,stf:100,hr:72,ava:3,ar:0,sz:1,wl:1,mm:1};
+const S=[['pre','Preload','mmHg',5,30,1,'Preload is the filling pressure. More filling moves the right edge out: larger EDV, larger stroke volume (Frank–Starling).'],
+['aft','Afterload','%',50,200,5,'Afterload is vascular resistance. More makes the loop taller and narrower: ESV rises, stroke volume falls.'],
+['con','Contractility','%',30,250,5,'A steeper upper limit line: the ventricle empties further, so ESV falls.'],
+['stf','Stiffness','%',80,150,5,'A stiffer wall holds less at the same filling pressure: EDV falls.'],
+['hr','Heart rate','bpm',40,150,1,'Faster beats shorten filling time on the traces and raise arterial load per beat.'],
+['ava','Aortic valve area','cm²',.6,3,.1,'A smaller opening needs a bigger pressure step from ventricle to aorta. Normal is 3 cm² or more; severe stenosis is 1 or less.'],
+['ar','Regurgitant fraction','%',0,60,5,'The share of each beat that leaks back. More leak lowers diastolic pressure and slopes the sides of the loop.']];
+const CO=[
+['Normal','A healthy resting beat, matching the textbook loop.',{}],
+['Exercise','Stronger contraction, relaxed vessels and a fast rate. The loop widens to the left.',{pre:13,aft:50,con:200,hr:130}],
+['Blood loss','Little blood returns to fill the heart. The loop is small and narrow.',{pre:6,aft:120,con:120,hr:120}],
+['Hypertension','High vessel resistance makes the ventricle push harder. The loop is tall.',{pre:14,aft:140,con:110,wl:1.25,mm:1.25}],
+['Systolic failure','Weak contraction leaves blood behind. The loop shifts right and the limit line flattens.',{pre:24,aft:120,con:35,stf:90,hr:88,wl:.8,mm:1.2}],
+['Diastolic failure','A stiff wall needs high pressure to fill. The base of the loop is raised, yet EF is normal.',{pre:22,aft:125,con:130,stf:140,wl:1.35,mm:1.35}],
+['Aortic stenosis','A narrowed valve. The ventricle must rise far above aortic pressure to eject, so the loop is very tall.',{pre:16,aft:100,con:170,stf:125,ava:.7,wl:1.5,mm:1.5},'ava'],
+['Aortic regurgitation','A leaky valve. Blood falls back in diastole, so the loop is wide with sloping sides and no true isovolumetric phase.',{ar:45,sz:1.8,wl:1.05,mm:1.7},'ar']];
+const PR=Object.fromEntries(CO.map(c=>[c[0],{...N,...c[2]}]));
+const PH=[['Isovolumetric contraction','c'],['Ventricular ejection','e'],['Isovolumetric relaxation','r'],['Ventricular filling','f']];
+const TXT=[['Isovolumetric contraction','Both valves are shut. Pressure climbs steeply while volume stays at EDV, until it passes aortic pressure (C to D).'],
+['Ventricular ejection','The aortic valve is open. Volume falls as blood leaves; pressure peaks at E, then eases until the valve shuts (D to F).'],
+['Isovolumetric relaxation','Both valves are shut again. Pressure drops while volume stays at ESV, until it falls below atrial pressure (F to A).'],
+['Rapid filling','The mitral valve opens at A. The ventricle is still relaxing, so pressure dips to B even as blood rushes in.'],
+['Diastasis','Filling slows as atrial and ventricular pressures come level.'],
+['Atrial systole','The atrium contracts and tops up the ventricle to EDV. The mitral valve then shuts at C.']];
+const ss=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
+function model(p){
+ const rf=p.ar/100,k=.01226*p.stf/100/p.sz,ed=v=>2.755*Math.exp(k*v),VC=Math.log(p.pre/2.755)/k,V0=10*p.sz,Ees=2.5*p.con/100/p.sz,Ea=p.aft/70*p.hr/72;
+ const T=60/p.hr,q=Math.sqrt(T/.8333),d=[.05*q,.28*q*(1+.25*(1-p.ava/3)),.08*q];d.push(T-d[0]-d[1]-d[2]);
+ // total stroke for a given ESV (5% of the leak arrives after the mitral valve shuts); mean gradient from the Gorlin relation, zero at a normal 3 cm2
+ const tot=e=>(VC-e)/(1-.05*rf),grad=v=>(v/d[1]/44.3)**2*(1/p.ava**2-1/9);
+ let lo=V0,hi=VC;for(let i=0;i<50;i++){const e=(lo+hi)/2,v=tot(e);Ees*(e-V0)<Ea*v*(1-rf)+.5*grad(v)?lo=e:hi=e}
+ const ESV=(lo+hi)/2,SV=tot(ESV),EDV=ESV+SV,RV=rf*SV,fwd=SV-RV,G=grad(SV),VA=ESV+.15*RV,Pes=Ees*(ESV-V0),Pa=Ea*fwd,PP=SV/1.4,map=Pa*.96667;
+ const D=Math.max(p.pre+3,map-PP/3),top=map+PP*2/3,PA=Math.min(Pes-2,Math.max(p.pre*.83,ed(VA)+1));
+ const at=t=>{t=((t%T)+T)%T;let i=0;const t0=t;while(i<3&&t>=d[i])t-=d[i++];const s=t/d[i];let P,V,sub=i,L=0,m=0,A;
+  if(i==0){V=VC+(EDV-VC)*s;P=p.pre+(D-p.pre)*ss(s);L=RV*(.95+.05*s)}
+  else if(i==1){V=EDV-SV*(1.2*s-.2*s*s);A=s<.6?D+(top-D)*Math.sin(Math.PI/2*s/.6):top-(top-Pa)*Math.pow((s-.6)/.4,1.6);P=Math.min(A+G*(1.178*Math.sin(Math.PI*s)+.5*s),Ees*(V-V0));A=Math.min(A,P)}
+  else if(i==2){V=ESV+(VA-ESV)*s;P=PA+(Pes-PA)*(1-ss(s));L=.15*RV*s}
+  else{m=.72*ss(s/.4)+.08*s+.2*ss((s-.78)/.22);V=VA+fwd*m+.8*RV*s;L=RV*(.15+.8*s);P=ed(V)+(PA-ed(VA))*Math.exp(-9*s);sub=s<.4?3:s<.78?4:5}
+  if(i!=1){const x=((t0-d[0]-d[1]+T)%T)/(T-d[1]);A=D+(Pa-D)*(Math.exp(-1.5*x)-Math.exp(-1.5))/(1-Math.exp(-1.5))}
+  return{P,V,i,s,sub,L,m,A}};
+ const st=[0,d[0],d[0]+d[1],d[0]+d[1]+d[2],T],seg=st.slice(0,4).map((a,i)=>{const n=[24,70,24,110][i];return Array.from({length:n+1},(_,j)=>{const t=a+(d[i])*Math.min(j/n,.99999);return{t,...at(t)}})});
+ const SBP=Math.max(...seg[1].map(a=>a.A)),E=seg[1].reduce((a,b)=>b.P>a.P?b:a),B=seg[3].reduce((a,b)=>b.P<a.P?b:a);
+ let W=0;const all=seg.flat();all.forEach((a,i)=>{const b=all[(i+1)%all.length];W-=(a.P+b.P)/2*(b.V-a.V)});
+ return{p,at,seg,st,d,T,EDV,ESV,SV,VC,VA,V0,RV,fwd,G,SBP,Pes,D,E,B,PA,ed,Ees,EF:SV/EDV*100,CO:fwd*p.hr/1000,MAP:D+(SBP-D)/3,W:W*1.333e-4};
+}
+let cur={...N},ref={...N},lines=true,labs=true,hint='',cond='Normal',ws=false,M,R,t=0,play=!matchMedia('(prefers-reduced-motion:reduce)').matches;
+const load=s=>{if(!s||!s.cur)return;const fill=o=>({...N,...o}),ok=o=>S.every(x=>o[x[0]]>=x[3]&&o[x[0]]<=x[4])&&o.sz>=1&&o.sz<=2&&o.wl>=.5&&o.wl<=2&&o.mm>=.5&&o.mm<=2;const c0=s.cur.mm?s.cur:{...s.cur,mm:(PR[s.cond]||N).mm};if(ok(fill(c0)))cur=fill(c0);ws=!!s.ws;if(ok(fill(s.ref)))ref=fill(s.ref);cond=PR[s.cond]?s.cond:Object.keys(PR).find(k=>['pre','aft','con','stf','hr'].every(i=>PR[k][i]===cur[i]))||'Normal';lines=s.lines!==false;labs=s.labs!==false};
+try{load(JSON.parse(localStorage.pvloop||'null'))}catch(e){}
+$('ph').innerHTML=PH.map((x,i)=>`<button data-i="${i}" style="--k:var(--${x[1]});border-color:var(--${x[1]})">${x[0]}</button>`).join('');
+$('sl').innerHTML=S.map(x=>`<label for="${x[0]}" id="l-${x[0]}" ${/^a(va|r)$/.test(x[0])?'class="vl"':''}>${x[1]}<output id="o-${x[0]}"></output><input type="range" id="${x[0]}" min="${x[3]}" max="${x[4]}" step="${x[5]}"></label>`).join('');
+const path=a=>'M'+a.map(p=>p.map(n=>n.toFixed(1)).join(' ')).join('L');
+const same=(a,b)=>Object.keys(N).every(k=>a[k]===b[k]);
+// Wall stress: sphere of radius r (cm) around volume V, wall thickness h from a constant muscle volume (140 mL normal). Laplace: P*r/2h, in mmHg.
+const lap=(m,P,V)=>{const c=4*Math.PI/3,r=Math.cbrt(V/c),h=Math.cbrt((V+140*m.p.mm)/c)-r;return{r,h,s:P*r/2/h}};
+const pk=m=>Math.max(...m.seg[1].map(q=>lap(m,q.P,q.V).s)),F0=m=>450*Math.pow(m.p.con/100,.3),vel=(m,s)=>{const f=Math.min(1,s/F0(m));return Math.sqrt(m.p.con/100)*(1-f)/(1+4*f)};
+let wr=null;
+function stress(){
+ const z=$('ws'),w=z.clientWidth,h=z.clientHeight,big=h>330,L=34,R1=w-6,b=(big?h*.56:h)-36,x=s=>L+(R1-L)*s/600,vm=Math.max(1,vel(M,0),vel(R,0))*1.08,y=v=>b-(b-6)*v/vm;
+ const cu=m=>path(Array.from({length:101},(_,i)=>[x(F0(m)*i/100),y(vel(m,F0(m)*i/100))])),a=pk(M),c=pk(R),dif=!same(cur,ref);
+ let o=`<rect x="${L}" y="4" width="${R1-L}" height="${b-4}" fill="var(--plot)"/>`;
+ for(let i=0;i<=600;i+=200)o+=`<path d="M${x(i)} 4V${b}" stroke="var(--grid)"/><text x="${x(i)}" y="${b+15}" text-anchor="${i==600?'end':'middle'}">${i}</text>`;
+ if(dif)o+=`<path d="${cu(R)}" fill="none" stroke="var(--ink)" stroke-dasharray="5 5" opacity=".6"/><circle cx="${x(c)}" cy="${y(vel(R,c))}" r="6" fill="var(--plot)" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="3 2"/>`;
+ o+=`<path d="${cu(M)}" fill="none" stroke="var(--e)" stroke-width="4"/><path d="M${x(a)} ${b}V${y(vel(M,a))}" stroke="var(--ink)" stroke-dasharray="2 4"/><circle cx="${x(a)}" cy="${y(vel(M,a))}" r="8" fill="var(--bg)" stroke="var(--ink)" stroke-width="4"/>
+ <text class="h" x="${R1-8}" y="22" text-anchor="end" font-weight="700">${w<230?'Peak ':'Peak wall stress '}${a.toFixed(0)}${w<230?'':' mmHg'}</text>${dif?`<text class="h" x="${R1-8}" y="40" text-anchor="end">was ${c.toFixed(0)}</text>`:''}
+ <text x="${(L+R1)/2}" y="${b+31}" text-anchor="middle">${w<230?'Wall stress':'Afterload: wall stress (mmHg)'}</text><text transform="translate(15 ${(b+4)/2}) rotate(-90)" text-anchor="middle">${b<150?'Velocity':'Shortening velocity'}</text>`;
+ wr=null;
+ if(big){const t0=b+48,H=h-t0,k=H/2/5.4,cy=t0+H/2,cx=L+H/2,g=lap(R,1,R.EDV);wr={k,cx,cy};
+  o+=`<rect x="0" y="${t0}" width="${w-6}" height="${H}" rx="8" fill="var(--plot)"/><circle id="w1" cx="${cx}" cy="${cy}" fill="light-dark(#b5485c,#8f3448)"/><circle id="w2" cx="${cx}" cy="${cy}" fill="#b3122e"/><circle cx="${cx}" cy="${cy}" r="${(g.r+g.h)*k}" fill="none" stroke="var(--ink)" stroke-dasharray="4 4" opacity=".6"/><path id="w3" stroke="#fff" stroke-width="2"/>`;
+  const X0=cx+H/2+6;['Pressure','Radius','Wall','Stress now'].forEach((n,i)=>o+=`<text x="${X0}" y="${cy-28+i*22}" ${i==3?'font-weight="700"':''}>${n}</text><text id="q${i}" x="${w-16}" y="${cy-28+i*22}" text-anchor="end" font-weight="700"></text>`)}
+ z.innerHTML=o;
+}
+function wtick(q){if(!ws||!wr)return;const l=lap(M,q.P,q.V),{k,cx,cy}=wr;$('w1').setAttribute('r',(l.r+l.h)*k);$('w2').setAttribute('r',l.r*k);$('w3').setAttribute('d',`M${cx} ${cy}h${l.r*k}`);
+ [q.P.toFixed(0)+' mmHg',l.r.toFixed(1)+' cm',l.h.toFixed(1)+' cm',l.s.toFixed(0)+' mmHg'].forEach((v,i)=>$('q'+i).textContent=v)}
+let X,Y,tx,ty1,ty2,off;
+function loop(){
+ if($('lp').clientWidth<60)return;
+ const s=$('lp'),w=s.clientWidth,h=s.clientHeight,l=46,b=h-60,big=h>300,stp=(m,H)=>[20,40,80,160].find(k=>H*k/m>=17),r=w-8,tp=10,up=(v,m)=>Math.max(160,Math.ceil(v/m)*m);
+ const vx=up(Math.max(M.EDV,R.EDV)*1.3,20),px=up(Math.max(M.E.P,R.E.P)*1.12,20);
+ X=v=>l+(r-l)*v/vx;Y=p=>b-(b-tp)*p/px;
+ let o=`<rect x="${l}" y="${tp}" width="${r-l}" height="${b-tp}" fill="var(--plot)"/>`;
+ for(let v=0;v<=vx;v+=20)o+=`<path d="M${X(v)} ${tp}V${b}" stroke="var(--grid)"/>`+(v%40?'':`<text x="${X(v)}" y="${b+17}" text-anchor="${v==vx?'end':'middle'}">${v}</text>`);
+ for(let p=0;p<=px;p+=20)o+=`<path d="M${l} ${Y(p)}H${r}" stroke="var(--grid)"/>`+(p%Math.max(40,stp(px,b-tp))?'':`<text x="${l-6}" y="${Y(p)+(p==0?0:4)}" text-anchor="end">${p}</text>`);
+ o+=`<text x="13" y="${(b+tp)/2}" text-anchor="middle" transform="rotate(-90 13 ${(b+tp)/2})">LV pressure (mmHg)</text><text x="${(l+r)/2}" y="${h-4}" text-anchor="middle">LV volume (mL)</text>`;
+ if(lines){const ve=Math.min(vx,M.V0+px/M.Ees),g=[];for(let v=0;v<=vx;v+=4)if(M.ed(v)<px)g.push([X(v),Y(M.ed(v))]);
+  const right=X(ve)>r-130;
+  o+=`<path d="M${X(M.V0)} ${Y(0)}L${X(ve)} ${Y(M.Ees*(ve-M.V0))}M${path(g).slice(1)}" fill="none" stroke="var(--dim)" stroke-width="1.5"/><text class="h lb" x="${X(ve)+(right?-20:10)}" y="${Y(M.Ees*(ve-M.V0))+16}" ${right?'text-anchor="end"':''}>Contractility limit (ESPVR)</text><text class="h lb" x="${r-4}" y="${Math.min(b-6,Y(M.ed(vx)<px?M.ed(vx):px)+(M.ed(vx)<60?17:-8))}" text-anchor="end">EDPVR</text>`}
+ const pts=m=>m.seg.map(a=>a.map(q=>[X(q.V),Y(q.P)]));
+ if(!same(cur,ref))o+=`<path d="${path(pts(R).flat())}Z" fill="none" stroke="var(--ink)" stroke-width="1.8" stroke-dasharray="5 5" opacity=".65"/>`;
+ const sg=pts(M);
+ o+=`<path d="${path(sg.flat())}Z" fill="var(--bg)" opacity=".55"/>`+sg.map((a,i)=>`<path d="${path(a)}" fill="none" stroke="var(--${PH[i][1]})" stroke-width="5" stroke-linecap="round"/>`).join('');
+ const xl=X(M.ESV),xr=X(M.EDV),ym=Y(M.D*.55+M.p.pre*.45),tall=Y(M.p.pre)-Y(M.D),wide=xr-xl;
+ const T1=(x,y,s,a='',e='')=>`<text class="h lb" x="${x}" y="${y}" text-anchor="${a||'start'}" ${e}>${s}</text>`;
+ if(wide>70)o+=`<path class="lb" d="M${xl+30} ${ym}H${xr-30}M${xl+38} ${ym-5}l-8 5l8 5M${xr-38} ${ym-5}l8 5l-8 5" fill="none" stroke="var(--ink)" stroke-width="1.5"/>`+T1((xl+xr)/2,ym-9,(wide>190?'Stroke volume ':'SV ')+M.SV.toFixed(0)+(wide>190?' mL':''),'middle','font-weight="700"');
+ if(tall>150&&wide>70&&!M.RV){const c=(Y(M.p.pre)+Y(M.D))/2;o+=T1(xl+20,c,'Isovolumetric relaxation','middle',`transform="rotate(-90 ${xl+20} ${c})"`)+T1(xr-12,c,'Isovolumetric contraction','middle',`transform="rotate(-90 ${xr-12} ${c})"`)}
+ if(wide>110&&big)o+=T1((xl+xr)/2,Y(M.B.P)-14,'Filling','middle')+T1((xl+xr)/2,Y(Math.min(M.E.P,M.D+(M.E.P-M.D)*.75))+28,'Ejection','middle');
+ const tag=(x,y,a,b,e)=>{const W=64,q=e?Math.max(l+2,x-W):Math.min(r-W,x);return`<g class="lb"><rect x="${q}" y="${y}" width="${W}" height="36" rx="4" fill="var(--tag)"/><text x="${q+W/2}" y="${y+15}" text-anchor="middle" style="fill:#21152b" font-weight="700">${a}</text><text x="${q+W/2}" y="${y+30}" text-anchor="middle" style="fill:#21152b">${b}</text></g>`};
+ if(big)o+=tag(xl-14,Y(M.Pes)-44,'Aortic','closes',1)+tag(xl-14,Y(M.PA)-46,'Mitral','opens',1)+tag(xr+16,Y(M.D)-36,'Aortic','opens')+tag(xr+16,Y(M.p.pre)-52,'Mitral','closes');
+ [['A',M.VA,M.PA,-14,14],['B',M.B.V,M.B.P,0,18],['C',M.VC,M.p.pre,14,16],['D',M.EDV,M.D,14,14],['E',M.E.V,M.E.P,0,-10],['F',M.ESV,M.Pes,-14,12]].forEach(q=>{const y=Math.min(b-3,Y(q[2])+q[4]);o+=`<circle cx="${X(q[1])}" cy="${Y(q[2])}" r="5" fill="var(--ink)"/>`+T1(X(q[1])+q[3],y,q[0],'middle','font-weight="700"')});
+ const gap=xr-xl<74?(74-(xr-xl))/2:0;
+ o+=`<path d="M${xl} ${b}v6M${xr} ${b}v6" stroke="var(--ink)" stroke-width="2"/><text x="${xl-gap}" y="${b+36}" text-anchor="middle" font-weight="700" class="lb" style="fill:var(--r)">ESV ${M.ESV.toFixed(0)}</text><text x="${xr+gap}" y="${b+36}" text-anchor="middle" font-weight="700" class="lb" style="fill:var(--c)">EDV ${M.EDV.toFixed(0)}</text>`;
+ s.innerHTML=o+'<circle id="dh" r="19" fill="var(--f)" opacity=".22"/><circle id="dl" r="10" fill="var(--bg)" stroke="var(--ink)" stroke-width="4"/><text id="dr" class="h" font-weight="700" style="font-size:15px"></text>';
+ // traces
+ const z=$('tr'),w2=z.clientWidth,h2=z.clientHeight,L=46,Rr=w2-6,m1=h2*.52,a2=m1+18,b2=h2-28;
+ off=M.d[3]*.3;tx=u=>L+(Rr-L)*(u/M.T);
+ ty1=p=>m1-(m1-24)*p/px;sm=h2<240,tp2=sm?6:20,tv=Math.max(M.EDV*1.12,sm?0:150);ty2=v=>b2-(b2-a2-tp2)*v/tv;
+ let k=`<rect x="${L}" y="4" width="${Rr-L}" height="${m1-4}" fill="var(--plot)"/><rect x="${L}" y="${a2}" width="${Rr-L}" height="${b2-a2}" fill="var(--plot)"/>`;
+ const s1=Math.max(40,stp(px,m1-24)),s2=Math.max(40,stp(tv,b2-a2-tp2)||1e9);for(let p=0;p<=px;p+=s1)k+=`<path d="M${L} ${ty1(p)}H${Rr}" stroke="var(--grid)"/><text x="${L-6}" y="${ty1(p)+4}" text-anchor="end">${p}</text>`;
+ for(let v=0;v<=tv;v+=s2)k+=`<path d="M${L} ${ty2(v)}H${Rr}" stroke="var(--grid)"/>`+`<text x="${L-6}" y="${ty2(v)+4}" text-anchor="end">${v}</text>`;
+ M.st.slice(0,4).forEach(q=>{k+=`<path d="M${tx(q+off)} 4V${m1}M${tx(q+off)} ${a2}V${b2}" stroke="var(--dim)" stroke-dasharray="2 4"/>`});
+ const n=M.seg[3],cut=M.T-off,A=n.filter(q=>q.t<=cut),C=n.filter(q=>q.t>=cut);
+ [[M.seg[0],0],[M.seg[1],1],[M.seg[2],2],[A,3],[C,3]].forEach(([a,i])=>{const u=q=>tx(a===C?q.t-cut:q.t+off);
+  for(const [f,g] of [[ty1,'P'],[ty2,'V']])k+=`<path d="${path(a.map(q=>[u(q),f(q[g])]))}" fill="none" stroke="var(--${PH[i][1]})" stroke-width="4" stroke-linecap="round"/>`});
+ const ap=Array.from({length:141},(_,i)=>{const u=M.T*i/140*.9999;return[tx(u),ty1(M.at(u-off).A)]});
+ k+=`<path d="${path(ap)}" fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="4 3"/><text class="h lb" x="${Rr-8}" y="${ap[125][1]-7}" text-anchor="end">Aorta</text>`;
+ k+=`<text class="h" x="${Rr-8}" y="22" text-anchor="end"><tspan font-weight="700">Pressure</tspan>${sm?'':' mmHg'}</text><text class="h" x="${Rr-8}" y="${a2+17}" text-anchor="end"><tspan font-weight="700">Volume</tspan>${sm?'':' mL'}</text><text x="${(L+Rr)/2}" y="${h2-6}" text-anchor="middle">${w2<260?'':'Time: one beat, '}${(M.T*1000).toFixed(0)} ms</text>`;
+ const hs=$('hl').ownerSVGElement;$('hl').querySelectorAll('text').forEach(e=>e.style.fontSize=Math.min(24,Math.max(13,14*250/Math.min(hs.clientWidth,hs.clientHeight)))+'px');
+
+ stress();
+ z.innerHTML=k+`<path id="cu" stroke="var(--ink)" stroke-width="1.5"/><circle id="d1" r="7" fill="var(--bg)" stroke="var(--ink)" stroke-width="3.5"/><circle id="d2" r="7" fill="var(--bg)" stroke="var(--ink)" stroke-width="3.5"/>`;
+}
+
+// Blood: one dot per ML millilitres. Dots move LA -> LV -> aorta as the model's volume changes, so the LV count always equals its volume.
+const ML=2.5,rnd=(a,b)=>a+Math.random()*(b-a);let la=[],lv=[],ao=[],cv=null,bt=0,lk=0;
+const bez=(a,b,c,d,t)=>{const u=1-t;return u*u*u*a+3*u*u*t*b+3*u*t*t*c+t*t*t*d};
+const shape=V=>{const f=Math.min(1.25,Math.sqrt(V/120)),bw=62*f,y=95+118*Math.min(1.12,Math.pow(f,.6)),A=[];
+ for(let i=0;i<=16;i++){const k=i/16;A.push([bez(95,125,y,y,k),bez(73,110-bw,112-bw*.8,111,k),bez(150,112+bw,110+bw*.8,111,k)])}return{f,bw,y,A}};
+const poly=(P,s)=>{const n=P.length-1,i=Math.min(n-1,Math.floor(s*n)),k=s*n-i;return[P[i][0]+(P[i+1][0]-P[i][0])*k,P[i][1]+(P[i+1][1]-P[i][1])*k]};
+const PL=[[250,58],[222,58],[196,59],[172,58],[150,62],[137,76],[134,98]],PA=[[87,97],[87,78],[86,58],[76,38],[56,25],[28,20],[-6,19]];
+const cl=(x,a,b)=>Math.min(b,Math.max(a,x));
+const dot=o=>({u:rnd(-.95,.95),w:Math.sqrt(rnd(.004,.94)),hu:rnd(-.95,.95),hw:Math.sqrt(rnd(.01,.94)),o:rnd(-1,1),s:0,...o});
+const goal=(p,z,i)=>{
+ if(z=='lv'){const y=95+(cv.y-97)*p.w,A=cv.A;let j=0;while(j<15&&A[j+1][0]<y)j++;const k=cl((y-A[j][0])/(A[j+1][0]-A[j][0]||1),0,1),L=A[j][1]+(A[j+1][1]-A[j][1])*k+5,R=A[j][2]+(A[j+1][2]-A[j][2])*k-5;return[(L+R)/2+p.u*Math.max(0,(R-L)/2),y]}
+ if(z=='la'){const s=1-(i+.5)/la.length,q=poly(PL,s);return[q[0]+p.o*(s>.8?7:0),q[1]+p.o*(s<.35?6:s<.8?13:4)]}
+ const s=Math.min(1,p.s),q=poly(PA,s);const nar=s<.4?cl((M.p.ava-.3)/1.5,.25,1):1;return[q[0]+p.o*(s<.5?9:4)*nar,q[1]+p.o*(s<.4?0:5)]};
+const each=g=>{la.forEach((p,i)=>g(p,'la',i));lv.forEach((p,i)=>g(p,'lv',i));ao.forEach((p,i)=>g(p,'ao',i))};
+const snap=()=>each((p,z,i)=>{const q=goal(p,z,i);p.x=p.px=q[0];p.y=p.py=q[1]});
+const laN=(q,x)=>Math.round(14+M.fwd/ML*(x/M.T-q.m));
+function flow(to,wall){ // advance blood from bt to `to` through the beat
+ if(((to-bt)%M.T+M.T)%M.T>M.T/2)sync(); // moved backwards: re-match the dots instead of running a whole beat
+ const gap=((to-bt)%M.T+M.T)%M.T,n=Math.max(1,Math.ceil(gap/(M.T/120)));let q0=M.at(bt);
+ for(let j=0;j<n;j++){bt=(bt+gap/n)%M.T;const q=M.at(bt),dv=(q.V-q0.V)/M.SV,fi=q.i!=1?Math.max(0,dv):0,dl=q.i!=1?Math.max(0,q.L-q0.L)/ML:0,ej=q.i==1?Math.max(0,-dv):0,dT=gap/n/M.T;q0=q;
+  const k=fi*1.1+ej*.35+dT*.06;
+  for(const p of lv){const S=Math.sin(Math.PI*p.w),C=Math.cos(Math.PI*p.w);let du=k*Math.PI*C*(1-p.u*p.u),dw=k*2*p.u*S;
+   p.a=(p.a||0)+fi;dw+=fi*(p.j?2.2*Math.exp(-4*p.a):0);du+=(p.hu-p.u)*fi*1.5;dw+=(p.hw-p.w)*fi*1.5;du+=(p.hu-p.u)*ej*.9;dw+=(p.hw-p.w)*ej*.9;
+   if(ej){const x=-.55-p.u,y=-p.w,d=Math.hypot(x,y)+.15,g=ej*.3/d;du+=x*g;dw+=y*g}
+   p.u=cl(p.u+du,-1,1);p.w=cl(p.w+dw,.01,.97)}
+  const want=Math.round(q.V/ML);
+  if(q.i==1)lk=0;
+  while(M.RV&&lv.length<want&&lk<Math.round(q.L/ML)){let b=0;ao.forEach((p,i)=>{if(p.s<ao[b].s)b=i});const p=ao.length?ao.splice(b,1)[0]:dot({x:87,y:90,px:87,py:90});lk++;lv.push(Object.assign(p,{u:-.5+p.o*.12,w:.02,a:0,j:1,back:1}))}
+  while(lv.length<want&&la.length){const p=la.shift();lv.push(Object.assign(p,{u:.55+p.o*.2,w:.02,a:0,j:1}))}
+  while(lv.length>want){let b=0,m=9;lv.forEach((p,i)=>{const d=Math.hypot(p.u+.55,p.w*1.4);if(d<m){m=d;b=i}});ao.push(Object.assign(lv.splice(b,1)[0],{s:0,back:0}))}
+  while(la.length<laN(q,bt))la.push(dot({x:256,y:58,px:256,py:58}));
+  for(const p of ao)p.s=Math.max(.01,p.s+(ej*.75+dT*.25*(M.RV?.3:1))*M.SV/ML/20-dl/20);
+  if(dl)while(ao.length<14)ao.push(dot({s:.99-Math.random()*.1,x:0,y:19,px:0,py:19}));ao=ao.filter(p=>p.s<1)}
+ cv=shape(q0.V);
+ if(wall==null)snap();else{const e=1-Math.exp(-wall*16);each((p,z,i)=>{const g=goal(p,z,i);p.px=p.x;p.py=p.y;p.x+=(g[0]-p.x)*e;p.y+=(g[1]-p.y)*e})}
+ let d='',bd='';each(p=>{const x=cl((p.x-p.px)*2.5,-12,12),y=cl((p.y-p.py)*2.5,-12,12);const g=`M${p.x.toFixed(1)} ${p.y.toFixed(1)}l${(-x).toFixed(1)} ${(-y-.01).toFixed(2)}`;p.back?bd+=g:d+=g});$('bl').setAttribute('d',d);$('bk').setAttribute('d',bd);
+}
+function sync(){ // after a settings change, match dot counts without a false gush through a valve
+ bt=t;const q=M.at(t);lk=Math.round(q.L/ML);if(!M.RV)lv.forEach(p=>p.back=0);const n=Math.round(q.V/ML),m=laN(q,t);cv=shape(q.V);
+ while(lv.length>n)lv.splice(Math.random()*lv.length|0,1);
+ const add=(A,z)=>{const p=dot({});A.push(p);const g=goal(p,z,A.length-1);p.x=p.px=g[0];p.y=p.py=g[1]};
+ while(lv.length<n)add(lv,'lv');while(la.length>m)la.pop();while(la.length<m)add(la,'la');
+}
+let last=-1,drag=null,act=0;
+function tick(wall){
+ if(!X)return;
+ flow(t,wall);
+ const q=M.at(t),u=(t+off)%M.T,x=tx(u),set=(i,o)=>{for(const k in o)$(i).setAttribute(k,o[k])};
+ set('dl',{cx:X(q.V),cy:Y(q.P)});set('dh',{cx:X(q.V),cy:Y(q.P)});
+ {const R2=X(q.V)>(X(M.ESV)+X(M.EDV))/2;set('dr',{x:X(q.V)+(R2?-24:24),y:Y(q.P)+(Y(q.P)>Y(0)-30?-20:5),'text-anchor':R2?'end':'start'});$('dr').textContent=drag?`${q.P.toFixed(0)} mmHg, ${q.V.toFixed(0)} mL`:''}set('d1',{cx:x,cy:ty1(q.P)});set('d2',{cx:x,cy:ty2(q.V)});set('cu',{d:`M${x} 4V${$('tr').clientHeight-28}`});
+ $('scr').value=u/M.T*1000;$('np').textContent=q.P.toFixed(0);$('nv').textContent=q.V.toFixed(0);
+ wtick(q);
+ const f=Math.min(1.25,Math.sqrt(q.V/120)),bw=62*f,y=95+118*Math.min(1.12,Math.pow(f,.6)),g=(24+(1-f)*9)*M.p.wl,W=Math.min(108,bw+g+8);
+ set('cav',{d:`M73 95C${110-bw} 125 ${112-bw*.8} ${y} 111 ${y}C${110+bw*.8} ${y} ${112+bw} 125 150 95Z`});
+ set('wall',{d:`M62 92C${110-W} 118 ${110-W*.8} ${y+g} 111 ${y+g}C${112+W*.8} ${y+g} ${112+W} 118 160 92Z`});
+ const ao1=Math.max(M.p.ar/220,(q.i==1?Math.min(1,q.s*10,(1-q.s)*10):0)*cl((M.p.ava-.3)/1.5,.25,1)),mo=q.i==3?Math.min(1,q.s*14,(1-q.s)*14):0,m=(a,b,k)=>a+(b-a)*k;
+ set('av',{d:`M73 95L${m(87,76,ao1)} ${m(88,72,ao1)}M101 95L${m(87,98,ao1)} ${m(88,72,ao1)}`});
+ set('mv',{d:`M118 95L${m(134,121,mo)} ${m(103,120,mo)}M150 95L${m(134,147,mo)} ${m(103,120,mo)}`});
+ if(q.sub!==last){last=q.sub;$('nm').textContent=TXT[last][0];$('nm').style.color=`var(--${PH[q.i][1]})`;[...$('ph').children].forEach((b,i)=>b.classList.toggle('on',i==q.i));say()}
+}
+const WH='Wall stress = pressure × radius ÷ (2 × wall thickness). It is the load each muscle fibre feels: more stress means slower shortening. Try systolic failure, then aortic stenosis.';
+const EX={0:'With a leaky aortic valve blood is still running back from the aorta, so volume keeps creeping up as pressure climbs (C to D).',1:'The whole enlarged stroke leaves through the aortic valve (D to F), but part of it will fall back.',2:'The aortic valve should be sealed. Here it leaks (blue dots), so volume rises while pressure falls: this is not truly isovolumetric (F to A).',3:'The ventricle fills from two sides at once: from the atrium through the mitral valve, and from the aorta through the leak (blue dots).',4:'Atrial flow slows, but the aortic leak carries on filling the ventricle.'};
+function say(){const w=M.MAP<60?'Mean arterial pressure is under 60 mmHg: too low to perfuse organs well.':cur.pre>=18?'Filling pressure is 18 mmHg or more: fluid backs up into the lungs.':'';
+ const m=hint||(play?'Drag the dot around the loop to control the beat yourself, or move a slider to reshape the loop.':labs?(M.RV&&EX[last]||M.G>5&&last==1&&'Blood squeezes through the narrowed valve. The gap between the solid ventricle line and the dashed aorta line is the pressure gradient (D to F).'||TXT[last][1]):'Labels are off. Name the phase, the valves and points A to F, then switch them back on.');
+ const h=(w?`<span>${m} <b>${w}</b></span>`:`<span>${m}</span>`);if($('say').innerHTML!==h)$('say').innerHTML=h}
+const F=[['Stroke volume',m=>m.SV.toFixed(0),'mL'],['Ejection fraction',m=>m.EF.toFixed(0),'%'],['Cardiac output',m=>m.CO.toFixed(1),'L/min'],['Blood pressure',m=>m.SBP.toFixed(0)+'/'+m.D.toFixed(0),'mmHg'],['Mean pressure',m=>m.MAP.toFixed(0),'mmHg'],['EDV / ESV',m=>m.EDV.toFixed(0)+' / '+m.ESV.toFixed(0),'mL'],['Stroke work',m=>m.W.toFixed(2),'J']];
+const cv0=()=>(CO.find(c=>c[0]==cond)||[])[3];
+function upd(){
+ const fr=M?t/M.T:.0;M=model(cur);R=model(ref);t=fr*M.T;
+ S.forEach(x=>{$(x[0]).value=cur[x[0]];$('o-'+x[0]).textContent=cur[x[0]]+(x[2]=='%'?'%':' '+x[2])});
+ for(const v of['ava','ar'])$('l-'+v).hidden=cv0()!=v;$('sl').classList.toggle('six',!!cv0());
+ $('cn').textContent=cond+(same(cur,PR[cond])?'':', adjusted');[...$('cp').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.k==cond));
+ $('lines').setAttribute('aria-pressed',lines);
+ $('wsb').setAttribute('aria-pressed',ws);$('t').classList.toggle('w',ws);$('labs').setAttribute('aria-pressed',labs);document.documentElement.classList.toggle('nolab',!labs);
+ const df=!same(cur,ref);$('tb').innerHTML=F.map(f=>f[0]=='Mean pressure'&&cv0()=='ava'?['Mean valve gradient',m=>m.G.toFixed(0),'mmHg']:f[0]=='Mean pressure'&&cv0()=='ar'?['Leaks back',m=>m.RV.toFixed(0),'mL']:f).map(f=>`<div><dt>${f[0]}</dt><dd>${f[1](M)} <small>${f[2]}</small>${df?` <i>was ${f[1](R)}</i>`:''}</dd></div>`).join('');
+ sync(); loop();last=-1;tick(0);try{localStorage.pvloop=JSON.stringify({cur,ref,lines,labs,cond,ws})}catch(e){}
+}
+const setPlay=v=>{play=v;$('play').textContent=v?'Pause':'Play';hint='';if(M&&last>=0)say()};
+const mini=(k)=>{const x=v=>8+v/240*184,y=p=>112-p/215*106,L=m=>m.seg.map(a=>path(a.map(q=>[x(q.V),y(q.P)]))),a=L(model(PR[k]));
+ return`<svg viewBox="0 0 200 120" aria-hidden="true"><path d="M8 4V112H194" fill="none" stroke="var(--dim)"/>${k=='Normal'?'':`<path d="${L(model(N)).join('').replace(/(?!^)M/g,'L')}Z" fill="none" stroke="var(--dim)" stroke-dasharray="3 3"/>`}${a.map((d,i)=>`<path d="${d}" fill="none" stroke="var(--${PH[i][1]})" stroke-width="3.5" stroke-linecap="round"/>`).join('')}</svg>`};
+$('cp').innerHTML=CO.map(c=>{const m=model(PR[c[0]]);return`<button data-k="${c[0]}">${mini(c[0])}<div><b>${c[0]}</b><span>${c[1]}</span><i>EF ${m.EF.toFixed(0)}%, BP ${m.SBP.toFixed(0)}/${m.D.toFixed(0)}, output ${m.CO.toFixed(1)} L/min</i></div></button>`}).join('');
+const show=v=>{document.documentElement.classList.toggle('cv',v);$('go').textContent=v?'Back to simulator':'Conditions';$('go').setAttribute('aria-expanded',v);if(M&&!v)upd()};
+const route=()=>show(location.hash=='#conditions'),nav=v=>{try{history.replaceState(null,'',v?'#conditions':'#simulator')}catch(e){}show(v);scrollTo(0,0)};
+const preset=k=>{cond=k;cur={...PR[k]};hint=CO.find(c=>c[0]==k)[1];if(k=='Normal'){ref={...N};hint=''}upd()};
+$('cp').onclick=e=>{const b=e.target.closest('button');if(b){preset(b.dataset.k);nav(false)}};$('go').onclick=()=>nav(!document.documentElement.classList.contains('cv'));$('nrm').onclick=()=>preset('Normal');addEventListener('hashchange',route);
+$('labs').onclick=()=>{labs=!labs;hint='';upd()};$('wsb').onclick=()=>{ws=!ws;hint=ws?WH:'';upd()};$('abt').onclick=()=>$('dlg').showModal();$('cls').onclick=()=>$('dlg').close();
+$('sl').oninput=e=>{cur={...cur,[e.target.id]:+e.target.value};hint=S.find(x=>x[0]==e.target.id)[6];upd()};
+$('keep').onclick=()=>{ref={...cur};upd()};$('lines').onclick=()=>{lines=!lines;upd()};
+$('play').onclick=()=>setPlay(!play);
+$('scr').oninput=e=>{setPlay(false);t=(Math.min(.9999,e.target.value/1000)*M.T-off+M.T)%M.T;tick()};
+$('ph').onclick=e=>{const i=e.target.dataset.i;if(i){setPlay(false);t=M.st[i]+M.d[i]*(i==3?.15:.5);tick()}};
+// Direct control: nearest point on the loop to the pointer, with a small cost for jumping in time so the dot cannot hop across a narrow loop.
+const move=(e,first)=>{const b=drag.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;
+ if(drag.id=='tr')t=((cl((x-tx(0))/(tx(M.T)-tx(0)),0,.9999)*M.T-off)+M.T)%M.T;
+ else{let m=1/0,k=t;for(let i=0;i<500;i++){const u=M.T*i/500,q=M.at(u);let g=Math.abs(u-t)/M.T;g=Math.min(g,1-g);const d=Math.hypot(X(q.V)-x,Y(q.P)-y)+(first?0:g*90);if(d<m){m=d;k=u}}t=k}
+ act=performance.now()+500};
+for(const i of['lp','tr']){const v=$(i);
+ v.onpointerdown=e=>{if(e.button)return;e.preventDefault();v.focus({preventScroll:true});setPlay(false);drag=v;v.classList.add('drag');v.setPointerCapture(e.pointerId);move(e,true)};
+ v.onpointermove=e=>{if(drag===v)move(e)};
+ v.onpointerup=v.onpointercancel=v.onlostpointercapture=()=>{if(drag===v){drag=null;v.classList.remove('drag');act=performance.now()+500}};
+ v.onkeydown=e=>{const d={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];if(d){e.preventDefault();setPlay(false);t=(t+d*M.T/100+M.T)%M.T;act=performance.now()+500}else if(e.key==' '){e.preventDefault();setPlay(!play)}}}
+let pv=0;const fr=n=>{const dt=Math.min(.1,(n-pv)/1000);pv=n;if(play){t=(t+dt*$('spd').value)%M.T;tick(dt)}else if(drag||n<act)tick(dt);requestAnimationFrame(fr)};
+const start=d=>{load(d);setPlay(play);route();upd();const ro=new ResizeObserver(()=>{loop();tick(0)});ro.observe($('lp'));ro.observe($('tr'));requestAnimationFrame(fr)};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({cur,ref,lines,labs,cond,ws}));hot?.ready?hot.ready(start):start(hot?.data);
+window.__m=k=>model(PR[k]);window.__c=()=>[la.length,lv.length,ao.length,M.at(t).V/ML];
+}
+</script></body></html>
